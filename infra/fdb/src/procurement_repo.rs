@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use foundationdb::Database;
 use procurement::model::{DocumentHeader, LineKey, ProcurementLine};
 use procurement::ports::{ProcurementRepo, ProcurementRepoError};
-use shared::TenantId;
 
 use crate::codec::{decode_val, encode_val};
 use crate::procurement_keyspace;
@@ -28,6 +28,7 @@ enum RepoInnerError {
     Codec(#[from] crate::codec::CodecError),
 }
 
+#[async_trait]
 impl ProcurementRepo for FdbProcurementRepo {
     async fn upsert_line(&self, line: ProcurementLine) -> Result<(), ProcurementRepoError> {
         let header_bytes = encode_val(&line.header)
@@ -57,7 +58,6 @@ impl ProcurementRepo for FdbProcurementRepo {
         &self,
         key: &LineKey,
     ) -> Result<Option<ProcurementLine>, ProcurementRepoError> {
-        let _tenant: &TenantId = &key.document.tenant_id;
         let trx = self
             .db
             .create_trx()
@@ -67,9 +67,9 @@ impl ProcurementRepo for FdbProcurementRepo {
             .get(&key_bytes, false)
             .await
             .map_err(ProcurementRepoError::storage)?;
-        if let Some(value) = raw.value() {
+        if let Some(value) = raw {
             let line: ProcurementLine =
-                decode_val(value).map_err(ProcurementRepoError::storage)?;
+                decode_val(value.as_ref()).map_err(ProcurementRepoError::storage)?;
             Ok(Some(line))
         } else {
             Ok(None)

@@ -1,22 +1,19 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use anyhow::{anyhow, Context, Result};
-use calamine::{open_workbook_auto, DataType, Reader, Sheets};
-use chrono::{NaiveDate, NaiveDateTime};
+use anyhow::{anyhow, Result};
+use calamine::{open_workbook_auto, DataType, Reader};
+use chrono::{Duration, NaiveDate, NaiveDateTime};
 use clap::{Parser, Subcommand, ValueEnum};
 use fdb::init_fdb;
 use fdb::procurement_repo::FdbProcurementRepo;
 use obs::init_tracing;
-use procurement::mapper::{
-    JacPiContext, JacPiRow, KpacContext, KpacPoRow, KpacPocRow, MapperError,
-};
-use procurement::model::ProcurementLine;
+use procurement::mapper::{JacPiContext, JacPiRow, KpacContext, KpacPoRow, KpacPocRow};
 use procurement::ports::ProcurementRepo;
-use rust_decimal::prelude::{FromPrimitive, ToPrimitive};
+use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use shared::TenantId;
-use tracing::{error, info, warn};
+use tracing::{info, warn};
 
 #[derive(Parser, Debug)]
 #[command(author, version, about = "ERP utility CLI")]
@@ -90,35 +87,21 @@ async fn run_procurement_import(args: ProcurementImportArgs) -> Result<()> {
     let db = init_fdb(None)?;
     let repo = FdbProcurementRepo::new(db);
 
-    match args.kind {
-        ImportKind::KpacPo => {
-            let stats =
-                import_kpac_po(&args.file, tenant, supplier_code, args.commit, &repo).await?;
-            log_stats(&stats, args.commit);
-        }
-        ImportKind::KpacPoc => {
-            let stats =
-                import_kpac_poc(&args.file, tenant, supplier_code, args.commit, &repo).await?;
-            log_stats(&stats, args.commit);
-        }
-        ImportKind::JacPi => {
-            let stats =
-                import_jac_pi(&args.file, tenant, supplier_code, args.commit, &repo).await?;
-            log_stats(&stats, args.commit);
-        }
-    }
+    let stats = match args.kind {
+        ImportKind::KpacPo => import_kpac_po(&args.file, tenant, supplier_code, args.commit, &repo).await?,
+        ImportKind::KpacPoc => import_kpac_poc(&args.file, tenant, supplier_code, args.commit, &repo).await?,
+        ImportKind::JacPi => import_jac_pi(&args.file, tenant, supplier_code, args.commit, &repo).await?,
+    };
 
-    Ok(())
-}
-
-fn log_stats(stats: &ImportStats, committed: bool) {
     info!(
         processed = stats.processed,
         written = stats.written,
         skipped = stats.skipped,
-        committed,
+        committed = args.commit,
         "procurement import summary"
     );
+
+    Ok(())
 }
 
 async fn import_kpac_po(
@@ -138,7 +121,7 @@ async fn import_kpac_po(
     let metadata = collect_metadata(&range, 6);
 
     let context = KpacContext {
-        tenant_id: tenant.clone(),
+        tenant_id: tenant,
         supplier_code,
         generated_at,
         report_metadata: metadata,
@@ -189,7 +172,9 @@ async fn import_kpac_po(
         match record.into_line() {
             Ok(line) => {
                 if commit {
-                    repo.upsert_line(line).await.map_err(ProcurementRepoError::storage)?;
+                    repo.upsert_line(line)
+                        .await
+                        .map_err(|err| anyhow!(err.to_string()))?;
                 }
                 stats.written += 1;
             }
@@ -220,7 +205,7 @@ async fn import_kpac_poc(
     let metadata = collect_metadata(&range, 5);
 
     let context = KpacContext {
-        tenant_id: tenant.clone(),
+        tenant_id: tenant,
         supplier_code,
         generated_at,
         report_metadata: metadata,
@@ -266,7 +251,9 @@ async fn import_kpac_poc(
         match record.into_line() {
             Ok(line) => {
                 if commit {
-                    repo.upsert_line(line).await.map_err(ProcurementRepoError::storage)?;
+                    repo.upsert_line(line)
+                        .await
+                        .map_err(|err| anyhow!(err.to_string()))?;
                 }
                 stats.written += 1;
             }
@@ -290,7 +277,7 @@ async fn import_jac_pi(
     let mut workbook = open_workbook_auto(path)?;
     let header_sheet = workbook
         .worksheet_range("Oder       ")
-        .ok_or_else(|| anyhow!("sheet 'Oder' not found"))??;
+        .ok_or_else(|| anyhow!("sheet 'Oder       ' not found"))??;
     let detail_sheet = workbook
         .worksheet_range("ของที่ส่ง 2024.25")
         .ok_or_else(|| anyhow!("sheet 'ของที่ส่ง 2024.25' not found"))??;
@@ -347,7 +334,9 @@ async fn import_jac_pi(
         match record.into_line() {
             Ok(line) => {
                 if commit {
-                    repo.upsert_line(line).await.map_err(ProcurementRepoError::storage)?;
+                    repo.upsert_line(line)
+                        .await
+                        .map_err(|err| anyhow!(err.to_string()))?;
                 }
                 stats.written += 1;
             }
@@ -413,19 +402,25 @@ fn extract_generated_at(
         .take(header_rows)
         .flat_map(|row| row.iter())
         .filter_map(|cell| match cell {
-            DataType::DateTime(dt) => Some(excel_datetime_to_naive(*dt)),
+            DataType::DateTime(dt) => excel_serial_to_datetime(*dt),
+            DataType::Float(f) => excel_serial_to_datetime(*f),
             DataType::String(s) => NaiveDateTime::parse_from_str(s.trim(), "%d-%b-%y %H:%M:%S").ok(),
             _ => None,
         })
         .next()
 }
 
-fn excel_datetime_to_naive(value: f64) -> NaiveDateTime {
-    // calamine helper already uses excel origin 1899-12-30
-    match DataType::DateTime(value).as_datetime() {
-        Some(dt) => dt,
-        None => NaiveDateTime::UNIX_EPOCH,
+fn excel_serial_to_datetime(value: f64) -> Option<NaiveDateTime> {
+    if !value.is_finite() {
+        return None;
     }
+    let days = value.trunc() as i64;
+    let fraction = value - value.trunc();
+    let seconds = (fraction * 86_400.0).round() as i64;
+    let base = NaiveDate::from_ymd_opt(1899, 12, 30)?;
+    let date = base.checked_add_signed(Duration::days(days))?;
+    let midnight = date.and_hms_opt(0, 0, 0)?;
+    midnight.checked_add_signed(Duration::seconds(seconds))
 }
 
 fn collect_metadata(
@@ -464,7 +459,7 @@ fn cell_string_from_any(cell: &DataType) -> Option<String> {
             .map(|d| d.normalize().to_string())
             .filter(|s| !s.is_empty()),
         DataType::Int(i) => Some(i.to_string()),
-        DataType::DateTime(_) => cell.as_datetime().map(|dt| dt.to_string()),
+        DataType::DateTime(f) => excel_serial_to_datetime(*f).map(|dt| dt.to_string()),
         _ => None,
     }
 }
@@ -480,23 +475,18 @@ fn cell_decimal(row: &[DataType], idx: usize) -> Option<Decimal> {
 
 fn cell_date(row: &[DataType], idx: usize) -> Option<NaiveDate> {
     row.get(idx).and_then(|cell| match cell {
-        DataType::DateTime(_) => cell.as_date(),
-        DataType::Float(f) => DataType::DateTime(*f).as_date(),
+        DataType::DateTime(f) => excel_serial_to_datetime(*f).map(|dt| dt.date()),
+        DataType::Float(f) => excel_serial_to_datetime(*f).map(|dt| dt.date()),
         DataType::String(s) => {
             if s.trim().is_empty() {
                 None
             } else {
                 NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d")
                     .or_else(|_| NaiveDate::parse_from_str(s.trim(), "%Y/%m/%d"))
+                    .or_else(|_| NaiveDate::parse_from_str(s.trim(), "%d-%m-%Y"))
                     .ok()
             }
         }
         _ => None,
     })
-}
-
-impl ProcurementRepoError {
-    fn storage<E: std::fmt::Display>(err: E) -> Self {
-        ProcurementRepoError::storage(err)
-    }
 }
