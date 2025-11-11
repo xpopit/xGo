@@ -219,10 +219,7 @@ mod tests {
         assert_eq!(line.detail.line_no, 8);
         assert_eq!(line.sku.part_no, "97C0054");
         assert_eq!(
-            line.detail
-                .unit_price
-                .expect("price")
-                .amount(),
+            line.detail.unit_price.expect("price").amount(),
             Decimal::new(2170, 2)
         );
         let packaging = line.packaging.expect("packaging");
@@ -230,4 +227,3 @@ mod tests {
         assert_eq!(packaging.volume_cbm, Some(Decimal::new(29, 3)));
     }
 }
-

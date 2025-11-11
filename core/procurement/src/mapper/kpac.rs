@@ -78,7 +78,8 @@ impl KpacPoRow {
                     meta.insert("summary".into(), summary);
                 }
                 if let Some(ref poc_no) = self.poc_no {
-                    meta.entry("poc_no".into()).or_insert_with(|| poc_no.clone());
+                    meta.entry("poc_no".into())
+                        .or_insert_with(|| poc_no.clone());
                 }
                 if let Some(ref cust_ref) = self.customer_reference {
                     meta.insert("customer_reference".into(), cust_ref.clone());
@@ -273,13 +274,8 @@ mod tests {
             Decimal::new(554910, 2)
         );
         assert_eq!(
-            line.detail
-                .attributes
-                .get("source_entry")
-                .cloned()
-                .unwrap(),
+            line.detail.attributes.get("source_entry").cloned().unwrap(),
             "LY850125010012"
         );
     }
 }
-

@@ -31,10 +31,8 @@ enum RepoInnerError {
 #[async_trait]
 impl ProcurementRepo for FdbProcurementRepo {
     async fn upsert_line(&self, line: ProcurementLine) -> Result<(), ProcurementRepoError> {
-        let header_bytes = encode_val(&line.header)
-            .map_err(ProcurementRepoError::storage)?;
-        let line_bytes =
-            encode_val(&line).map_err(ProcurementRepoError::storage)?;
+        let header_bytes = encode_val(&line.header).map_err(ProcurementRepoError::storage)?;
+        let line_bytes = encode_val(&line).map_err(ProcurementRepoError::storage)?;
 
         let header_key = procurement_keyspace::document_root(line.header.key());
         let line_key = procurement_keyspace::line_key(&line.line_key());
@@ -81,8 +79,7 @@ impl ProcurementRepo for FdbProcurementRepo {
         header: DocumentHeader,
     ) -> Result<(), ProcurementRepoError> {
         let key = procurement_keyspace::document_root(header.key());
-        let payload =
-            encode_val(&header).map_err(ProcurementRepoError::storage)?;
+        let payload = encode_val(&header).map_err(ProcurementRepoError::storage)?;
         with_tx(&self.db, move |trx, _| {
             let payload = payload.clone();
             let key = key.clone();
@@ -95,4 +92,3 @@ impl ProcurementRepo for FdbProcurementRepo {
         .map_err(ProcurementRepoError::storage)
     }
 }
-

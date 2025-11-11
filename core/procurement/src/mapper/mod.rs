@@ -35,4 +35,3 @@ fn decimal_to_money(
         None => Ok(None),
     }
 }
-

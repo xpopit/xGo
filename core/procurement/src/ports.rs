@@ -18,11 +18,13 @@ impl ProcurementRepoError {
 pub trait ProcurementRepo: Send + Sync {
     async fn upsert_line(&self, line: ProcurementLine) -> Result<(), ProcurementRepoError>;
 
-    async fn get_line(&self, key: &LineKey) -> Result<Option<ProcurementLine>, ProcurementRepoError>;
+    async fn get_line(
+        &self,
+        key: &LineKey,
+    ) -> Result<Option<ProcurementLine>, ProcurementRepoError>;
 
     async fn upsert_document_header(
         &self,
         header: DocumentHeader,
     ) -> Result<(), ProcurementRepoError>;
 }
-

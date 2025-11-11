@@ -88,9 +88,15 @@ async fn run_procurement_import(args: ProcurementImportArgs) -> Result<()> {
     let repo = FdbProcurementRepo::new(db);
 
     let stats = match args.kind {
-        ImportKind::KpacPo => import_kpac_po(&args.file, tenant, supplier_code, args.commit, &repo).await?,
-        ImportKind::KpacPoc => import_kpac_poc(&args.file, tenant, supplier_code, args.commit, &repo).await?,
-        ImportKind::JacPi => import_jac_pi(&args.file, tenant, supplier_code, args.commit, &repo).await?,
+        ImportKind::KpacPo => {
+            import_kpac_po(&args.file, tenant, supplier_code, args.commit, &repo).await?
+        }
+        ImportKind::KpacPoc => {
+            import_kpac_poc(&args.file, tenant, supplier_code, args.commit, &repo).await?
+        }
+        ImportKind::JacPi => {
+            import_jac_pi(&args.file, tenant, supplier_code, args.commit, &repo).await?
+        }
     };
 
     info!(
@@ -112,7 +118,11 @@ async fn import_kpac_po(
     repo: &FdbProcurementRepo,
 ) -> Result<ImportStats> {
     let mut workbook = open_workbook_auto(path)?;
-    let sheet_name = workbook.sheet_names().first().cloned().unwrap_or_else(|| "Sheet1".into());
+    let sheet_name = workbook
+        .sheet_names()
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "Sheet1".into());
     let range = workbook
         .worksheet_range(&sheet_name)
         .ok_or_else(|| anyhow!("sheet {} not found", sheet_name))??;
@@ -196,7 +206,11 @@ async fn import_kpac_poc(
     repo: &FdbProcurementRepo,
 ) -> Result<ImportStats> {
     let mut workbook = open_workbook_auto(path)?;
-    let sheet_name = workbook.sheet_names().first().cloned().unwrap_or_else(|| "Sheet1".into());
+    let sheet_name = workbook
+        .sheet_names()
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "Sheet1".into());
     let range = workbook
         .worksheet_range(&sheet_name)
         .ok_or_else(|| anyhow!("sheet {} not found", sheet_name))??;
@@ -404,7 +418,9 @@ fn extract_generated_at(
         .filter_map(|cell| match cell {
             DataType::DateTime(dt) => excel_serial_to_datetime(*dt),
             DataType::Float(f) => excel_serial_to_datetime(*f),
-            DataType::String(s) => NaiveDateTime::parse_from_str(s.trim(), "%d-%b-%y %H:%M:%S").ok(),
+            DataType::String(s) => {
+                NaiveDateTime::parse_from_str(s.trim(), "%d-%b-%y %H:%M:%S").ok()
+            }
             _ => None,
         })
         .next()
