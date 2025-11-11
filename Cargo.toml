@@ -1,0 +1,43 @@
+[workspace]
+members = [
+    "apps/api",
+    "apps/cli",
+    "apps/mcp",
+    "core/accounting",
+    "core/procurement",
+    "core/inventory",
+    "core/hrm",
+    "core/payroll",
+    "core/shared",
+    "infra/fdb",
+    "infra/obs",
+    "infra/auth",
+    "infra/mcpclient",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+
+[workspace.dependencies]
+anyhow = "1"
+async-graphql = "7"
+async-graphql-axum = "7"
+axum = { version = "0.8", features = ["macros"] }
+async-trait = "0.1"
+foundationdb = { version = "0.10", default-features = false, features = ["embedded-fdb-include", "fdb-7_4", "uuid"] }
+once_cell = "1.19"
+chrono = { version = "0.4", features = ["serde"] }
+rust_decimal = { version = "1.35", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_bytes = "0.11"
+serde_json = "1"
+serde_with = { version = "3", features = ["macros"] }
+thiserror = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4", "serde"] }
+rmp-serde = "1"
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+clap = { version = "4", features = ["derive"] }
+

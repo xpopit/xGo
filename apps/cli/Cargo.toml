@@ -1,0 +1,18 @@
+[package]
+name = "cli"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
+chrono = { workspace = true }
+calamine = "0.22"
+fdb = { path = "../../infra/fdb" }
+obs = { path = "../../infra/obs" }
+payroll = { path = "../../core/payroll" }
+procurement = { path = "../../core/procurement" }
+rust_decimal = { workspace = true }
+shared = { path = "../../core/shared" }
+tokio = { workspace = true }
+tracing = { workspace = true }
